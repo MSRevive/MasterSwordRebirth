@@ -317,6 +317,11 @@ void DLLAttach(HINSTANCE hinstDLL)
 
 void DLLDetach()
 {
+	static bool s_Detached = false;
+	if (s_Detached)
+		return;
+	s_Detached = true;
+
 	//RichPresenceShutdown();
 	MSGlobals::EndMap();
 	MSCLGlobals::DLLDetach();
@@ -326,10 +331,9 @@ void DLLDetach()
 #if _WIN32
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 {
+	// Teardown is done in HUD_Shutdown (see DLLDetach), not on DLL_PROCESS_DETACH
 	if (fdwReason == DLL_PROCESS_ATTACH)
 		DLLAttach(hinstDLL);
-	else if (fdwReason == DLL_PROCESS_DETACH)
-		DLLDetach();
 	return TRUE;
 }
 #endif

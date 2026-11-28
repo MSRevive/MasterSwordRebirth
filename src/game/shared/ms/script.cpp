@@ -4427,7 +4427,10 @@ const char* CScript::GetVar(const char* pszText)
 	{
 		try
 		{
-			return (this->*(iFunc->second.GetFunc()))(FullName, ParserName, Params);
+			// Copy into the static Return: the getter returns an msstring temporary,
+			// and returning it directly would hand out a pointer into a dead object
+			Return = (this->*(iFunc->second.GetFunc()))(FullName, ParserName, Params);
+			return Return;
 		}
 		catch (...)
 		{

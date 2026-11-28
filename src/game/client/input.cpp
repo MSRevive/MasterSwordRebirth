@@ -1145,13 +1145,12 @@ void CL_UnloadParticleMan();
 void DLLEXPORT HUD_Shutdown(void)
 {
 	MS_INFO("[HUD_Shutdown: Enter]");
+
+	DLLDetach();
+
 	MSVGUI2::Shutdown();
 	ScriptMgr::GameShutdown();
 	gClient.Shutdown();
 	CL_UnloadParticleMan();
 	ShutdownInput();
-
-#ifndef _WIN32
-	DLLDetach();
-#endif
 }
