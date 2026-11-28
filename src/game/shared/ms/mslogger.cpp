@@ -1,7 +1,11 @@
 #include "mslogger.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #include <string.h>
+#ifndef _WIN32
+#include <strings.h>
+#endif
 #ifndef VALVE_DLL
 #include <SDL2/SDL_messagebox.h>
 #endif
@@ -59,6 +63,19 @@ std::string MSLogger::s_gameDir;
 std::shared_ptr<spdlog::logger> MSLogger::s_loggers[MSLogger::CATEGORY_COUNT];
 std::shared_ptr<spdlog::logger> MSLogger::s_errorLogger;
 std::shared_ptr<spdlog::logger> MSLogger::s_chatLogger;
+std::shared_ptr<spdlog::sinks::sink> MSLogger::s_consoleSink;
+MSLogger::Level MSLogger::s_consoleLevel = MSLogger::LEVEL_INFO;
+
+// Level names, indexed by MSLogger::Level
+static const char* g_levelNames[] = {
+    "trace",
+    "debug",
+    "info",
+    "warn",
+    "error",
+    "critical",
+    "off"
+};
 
 // Category names
 static const char* g_categoryNames[] = {
@@ -88,14 +105,17 @@ void MSLogger::EnsureLogger(Category cat) {
         std::string logPath = logDir + "/" + (s_isServer ? "server_" : "client_") + 
                               std::string(GetCategoryName(cat)) + ".log";
         
-        auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
-        console_sink->set_level(spdlog::level::debug);
-        
+        // One console sink shared by all category loggers so its level can be changed in one place
+        if (!s_consoleSink) {
+            s_consoleSink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
+            s_consoleSink->set_level(static_cast<spdlog::level::level_enum>(s_consoleLevel));
+        }
+
         auto file_sink = std::make_shared<spdlog::sinks::daily_file_sink_mt>(
             logPath, 0, 0, false, 7); //every 7 days
         file_sink->set_level(spdlog::level::trace);
-        
-        std::vector<spdlog::sink_ptr> sinks = {console_sink, file_sink};
+
+        std::vector<spdlog::sink_ptr> sinks = {s_consoleSink, file_sink};
         
         auto logger = std::make_shared<spdlog::logger>(
             GetCategoryName(cat), sinks.begin(), sinks.end());
@@ -228,6 +248,82 @@ void MSLogger::SetGlobalLevel(Level level) {
 #endif
 }
 
+void MSLogger::SetConsoleLevel(Level level) {
+    if (level < LEVEL_TRACE || level > LEVEL_OFF) {
+        return;
+    }
+
+    s_consoleLevel = level;
+
+#if SPDLOG_AVAILABLE
+    if (s_consoleSink) {
+        s_consoleSink->set_level(static_cast<spdlog::level::level_enum>(level));
+    }
+#endif
+}
+
+bool MSLogger::ParseLevel(const char* str, Level& out) {
+    if (!str) {
+        return false;
+    }
+
+    // Skip leading whitespace
+    while (*str == ' ' || *str == '\t') {
+        str++;
+    }
+
+    if (*str == '\0') {
+        return false;
+    }
+
+    // Numeric value in the range 0-6
+    if (str[0] >= '0' && str[0] <= '9') {
+        char* end = nullptr;
+        long value = strtol(str, &end, 10);
+        while (end && (*end == ' ' || *end == '\t')) {
+            end++;
+        }
+        if (end && *end == '\0' && value >= LEVEL_TRACE && value <= LEVEL_OFF) {
+            out = static_cast<Level>(value);
+            return true;
+        }
+        return false;
+    }
+
+    // Level name, case-insensitive
+    for (int i = LEVEL_TRACE; i <= LEVEL_OFF; i++) {
+#ifdef _WIN32
+        if (_stricmp(str, g_levelNames[i]) == 0) {
+#else
+        if (strcasecmp(str, g_levelNames[i]) == 0) {
+#endif
+            out = static_cast<Level>(i);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+const char* MSLogger::GetLevelName(Level level) {
+    if (level < LEVEL_TRACE || level > LEVEL_OFF) {
+        return "unknown";
+    }
+    return g_levelNames[level];
+}
+
+void MSLogger::ApplyConsoleLevelFromString(const char* value) {
+    Level level;
+    if (!ParseLevel(value, level)) {
+        Warn(GENERAL, "Invalid console log level \"%s\" (use 0-6 or trace/debug/info/warn/error/critical/off); keeping %s",
+             value ? value : "", GetLevelName(s_consoleLevel));
+        return;
+    }
+
+    SetConsoleLevel(level);
+    Info(GENERAL, "Console log level set to %s", GetLevelName(level));
+}
+
 std::string MSLogger::FormatString(const char* fmt, va_list args) {
     char buffer[4096];
     vsnprintf(buffer, sizeof(buffer), fmt, args);
@@ -247,13 +343,14 @@ void MSLogger::Error(Category cat, const char* fmt, ...) {
 #if SPDLOG_AVAILABLE
         logger->error(msg);
 #else
-        logger->error(msg);
+        if (ShouldPrintToConsole(LEVEL_ERROR)) logger->error(msg);
 #endif
     }
 
 #ifndef VALVE_DLL
     // Also send to engine console
-    ALERT(at_error, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
+    if (ShouldPrintToConsole(LEVEL_ERROR))
+        ALERT(at_error, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
 #endif
 
     // Also log to error file
@@ -279,12 +376,13 @@ void MSLogger::Warn(Category cat, const char* fmt, ...) {
 #if SPDLOG_AVAILABLE
         logger->warn(msg);
 #else
-        logger->warn(msg);
+        if (ShouldPrintToConsole(LEVEL_WARN)) logger->warn(msg);
 #endif
     }
 
     // Also send to engine console
-    ALERT(at_warning, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
+    if (ShouldPrintToConsole(LEVEL_WARN))
+        ALERT(at_warning, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
 }
 
 void MSLogger::Info(Category cat, const char* fmt, ...) {
@@ -300,13 +398,14 @@ void MSLogger::Info(Category cat, const char* fmt, ...) {
 #if SPDLOG_AVAILABLE
         logger->info(msg);
 #else
-        logger->info(msg);
+        if (ShouldPrintToConsole(LEVEL_INFO)) logger->info(msg);
 #endif
     }
 
 #ifndef VALVE_DLL
     // Also send to engine console
-    ALERT(at_warning, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
+    if (ShouldPrintToConsole(LEVEL_INFO))
+        ALERT(at_warning, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
 #endif
 }
 
@@ -324,9 +423,15 @@ void MSLogger::Debug(Category cat, const char* fmt, ...) {
 #if SPDLOG_AVAILABLE
         logger->debug(msg);
 #else
-        logger->debug(msg);
+        if (ShouldPrintToConsole(LEVEL_DEBUG)) logger->debug(msg);
 #endif
     }
+
+#ifndef VALVE_DLL
+    // Also send to engine console
+    if (ShouldPrintToConsole(LEVEL_DEBUG))
+        ALERT(at_console, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
+#endif
 }
 
 void MSLogger::Trace(Category cat, const char* fmt, ...) {
@@ -342,9 +447,15 @@ void MSLogger::Trace(Category cat, const char* fmt, ...) {
 #if SPDLOG_AVAILABLE
         logger->trace(msg);
 #else
-        logger->trace(msg);
+        if (ShouldPrintToConsole(LEVEL_TRACE)) logger->trace(msg);
 #endif
     }
+
+#ifndef VALVE_DLL
+    // Also send to engine console
+    if (ShouldPrintToConsole(LEVEL_TRACE))
+        ALERT(at_console, "[%s] %s\n", GetCategoryName(cat), msg.c_str());
+#endif
 }
 
 void MSLogger::LogString(Category cat, Level level, const std::string& msg) {
@@ -364,7 +475,8 @@ void MSLogger::LogString(Category cat, Level level, const std::string& msg) {
         default: break;
     }
 #else
-    // Fallback
+    // Fallback (prints to stdout, so respect the console level)
+    if (!ShouldPrintToConsole(level)) return;
     switch (level) {
         case LEVEL_TRACE: logger->trace(msg); break;
         case LEVEL_DEBUG: logger->debug(msg); break;

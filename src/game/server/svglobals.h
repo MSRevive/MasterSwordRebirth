@@ -62,6 +62,9 @@ extern cvar_t as_gc_interval;
 extern cvar_t as_stack_size;
 extern cvar_t as_debug_mode;
 
+//Logging CVARs
+extern cvar_t ms_log_console_level;
+
 #ifdef DEV_BUILD
 extern cvar_s ms_allowdev;
 #endif

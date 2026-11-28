@@ -74,6 +74,7 @@ cvar_t ms_fake_hp = {"ms_fake_hp", "0", FCVAR_SERVER};			 //Thothie AUG2011_17 -
 cvar_t ms_fake_players = {"ms_fake_players", "0", FCVAR_SERVER}; //Thothie DEC2013_07 - for returning false # of players for some functions during testing
 cvar_t ms_central_addr = {"ms_central_addr", "0", FCVAR_PROTECTED};
 cvar_t ms_debug_mem = {"ms_debug_mem", "0", 0};
+cvar_t ms_log_console_level = {"ms_log_console_level", "2", 0}; // Minimum log level printed to console (0-6 or trace/debug/info/warn/error/critical/off). Read once at startup.
 //cvar_t ms_crashcfg = {"ms_crashcfg", "crashed", FCVAR_SERVER};
 
 //AngelScript CVARs
@@ -127,6 +128,7 @@ bool MSGlobalInit() //Called upon DLL Initialization
 	CVAR_REGISTER(&ms_central_enabled);
 	CVAR_REGISTER(&ms_central_addr);
 	CVAR_REGISTER(&ms_debug_mem);
+	CVAR_REGISTER(&ms_log_console_level);
 	CVAR_REGISTER(&ms_fake_hp);		 //AUG2011_17 Thothie - moving fakehp functions to cvar
 	CVAR_REGISTER(&ms_fake_players); //DEC2013_07 Thothie - fake players cvar
 
@@ -660,7 +662,7 @@ int PRECACHE_SOUND(const char *pszSound)
 		gSoundPrecacheList.add_blank();
 		gSoundPrecacheList[gSoundPrecacheCount].PrecacheName = pszSound;
 		gSoundPrecacheCount++;
-		MS_INFO("Precache_Sound(%i): %s", gSoundPrecacheCount, pszSound);
+		MS_DEBUG("Precache_Sound(%i): %s", gSoundPrecacheCount, pszSound);
 	}
 	return (*g_engfuncs.pfnPrecacheSound)((char *)pszSound);
 }
@@ -705,7 +707,7 @@ int PRECACHE_MODEL(const char *pszModelname)
 		gModelPrecacheList.add_blank();
 		gModelPrecacheList[gModelPrecacheCount].PrecacheName = pszModelname;
 		gModelPrecacheCount++;
-		MS_INFO("Precache_Model(%i): %s", gModelPrecacheCount, pszModelname);
+		MS_DEBUG("Precache_Model(%i): %s", gModelPrecacheCount, pszModelname);
 	}
 
 #ifdef DEV_BUILD

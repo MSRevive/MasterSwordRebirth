@@ -16,7 +16,7 @@ CSoundEngine gSoundEngine;
 CRichPresence gRichPresence;
 CHud gHUD;
 
-bool CClientLibrary::Initialize() 
+bool CClientLibrary::Initialize()
 {
 	MS_INFO("[INIT: Loading filesystem]");
 	if (!FileSystem_Init())
@@ -81,6 +81,9 @@ void CClientLibrary::HUDInit()
 	CVAR_CREATE("ms_doubleclicktime", "0.2", FCVAR_ARCHIVE);
 	CVAR_CREATE("ms_scrollamount", "30", FCVAR_ARCHIVE);
 
+	// Minimum log level printed to console (0-6 or trace/debug/info/warn/error/critical/off).
+	CVAR_CREATE("cl_log_console_level", "2", FCVAR_ARCHIVE);
+
 	//debug outputs ; remove later - always add where they are set! This way let's us get data after something goes wrong out of a string
 	CVAR_CREATE("DEBUG_bestxpstat", "0", FCVAR_CLIENTDLL); // Called @ playerstats.cpp line 123
 
@@ -119,8 +122,15 @@ void CClientLibrary::ResetClient()
 	gHUD.ReloadClient();
 }
 
-void CClientLibrary::RunFrame() 
+void CClientLibrary::RunFrame()
 {
+	if (!m_LogLevelApplied)
+	{
+		m_LogLevelApplied = true;
+
+		MSLogger::ApplyConsoleLevelFromString(EngineFunc::CVAR_GetString("cl_log_console_level"));
+	}
+
 	net_status_t status;
 	gEngfuncs.pNetAPI->Status(&status);
 

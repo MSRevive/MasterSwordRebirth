@@ -8,6 +8,9 @@
 // Forward declarations to avoid including spdlog in header
 namespace spdlog {
     class logger;
+    namespace sinks {
+        class sink;
+    }
 }
 
 class MSLogger {
@@ -63,7 +66,20 @@ public:
     
     // Set global log level
     static void SetGlobalLevel(Level level);
-    
+
+    // Minimum level printed to the console (stdout and engine console).
+    // File logging is unaffected.
+    static void SetConsoleLevel(Level level);
+    static Level GetConsoleLevel() { return s_consoleLevel; }
+
+    // Parse a level from a cvar string ("0"-"6" or a level name) and apply it
+    // as the console level. Invalid input logs a warning and keeps the current level.
+    static void ApplyConsoleLevelFromString(const char* value);
+
+    // Parse "0"-"6" or trace/debug/info/warn/error/critical/off (case-insensitive)
+    static bool ParseLevel(const char* str, Level& out);
+    static const char* GetLevelName(Level level);
+
     // Convenience logging methods with printf-style formatting
     static void Error(Category cat, const char* fmt, ...);
     static void Warn(Category cat, const char* fmt, ...);
@@ -98,7 +114,11 @@ private:
     static std::shared_ptr<spdlog::logger> s_loggers[CATEGORY_COUNT];
     static std::shared_ptr<spdlog::logger> s_errorLogger;
     static std::shared_ptr<spdlog::logger> s_chatLogger;
-    
+    static std::shared_ptr<spdlog::sinks::sink> s_consoleSink;
+    static Level s_consoleLevel;
+
+    static bool ShouldPrintToConsole(Level level) { return level >= s_consoleLevel; }
+
     // Format string with va_list
     static std::string FormatString(const char* fmt, va_list args);
     

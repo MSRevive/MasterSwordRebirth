@@ -2127,6 +2127,15 @@ void ParmsChangeLevel(void)
 //
 void StartFrame(void)
 {
+	// Apply the console log level once. This runs on the first frame rather than in
+	// GameDLLInit because server.cfg and +launch options are executed after DLL init.
+	static bool s_logLevelApplied = false;
+	if (!s_logLevelApplied)
+	{
+		s_logLevelApplied = true;
+		MSLogger::ApplyConsoleLevelFromString(ms_log_console_level.string);
+	}
+
 	MSGlobals::SharedThink();
 
 	if (gpGlobals->time > CSoundEnt::m_gSoundEnt.m_TimeLastThink + 0.3f)

@@ -21,6 +21,8 @@ private:
 	bool m_IsConnected = false;
 	float m_ConnectionTime;
 	netadr_t m_ServerAddress;
+
+	bool m_LogLevelApplied = false;
 };
 
 #endif //CLIENT_LIBRARY_H
